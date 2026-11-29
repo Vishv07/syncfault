@@ -1,0 +1,86 @@
+name: SyncFault
+description: Fault-test a file sync tool with deterministic crashes, network faults and clock skew, and publish the scorecard.
+author: Vishv07
+
+branding:
+  icon: shield
+  color: gray-dark
+
+inputs:
+  sync-cmd:
+    description: >-
+      Shell command that runs one sync cycle. Use the placeholders {sideA}, {sideB}, {remote}
+      and {work}. Required when adapter is "cmd".
+    required: false
+    default: ''
+  adapter:
+    description: 'Target adapter. "cmd" runs sync-cmd. Built-in adapters such as refgood also work.'
+    required: false
+    default: cmd
+  suite:
+    description: Scenario suite to run (smoke, nightly or full).
+    required: false
+    default: smoke
+  fail-on:
+    description: Comma-separated verdicts that fail the job.
+    required: false
+    default: data_loss,wrong_bytes
+  go-version:
+    description: Go version used to build SyncFault.
+    required: false
+    default: '1.22'
+
+outputs:
+  exit-code:
+    description: SyncFault exit code (0 clean, 10 stall, 20 duplicate, 30 wrong bytes, 40 data loss).
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+
+    - name: Build SyncFault
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: go build -o "$RUNNER_TEMP/syncfault" ./cmd/syncfault
+
+    - name: Run SyncFault suite
+      id: run
+      shell: bash
+      env:
+        SF_ADAPTER: ${{ inputs.adapter }}
+        SF_SYNC_CMD: ${{ inputs.sync-cmd }}
+        SF_SUITE: ${{ inputs.suite }}
+        SF_FAIL_ON: ${{ inputs.fail-on }}
+        SF_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set +e
+        args=(ci --adapter "$SF_ADAPTER" --suite "$SF_SUITE" --fail-on "$SF_FAIL_ON"
+              --scenarios "$SF_ACTION_PATH/scenarios" --db "$RUNNER_TEMP/syncfault-runs.db" --json)
+        if [ "$SF_ADAPTER" = "cmd" ]; then
+          args+=(--sync-cmd "$SF_SYNC_CMD")
+        fi
+        "$RUNNER_TEMP/syncfault" "${args[@]}" > "$RUNNER_TEMP/syncfault.jsonl"
+        code=$?
+        set -e
+
+        "$RUNNER_TEMP/syncfault" report --db "$RUNNER_TEMP/syncfault-runs.db" --out "$RUNNER_TEMP/syncfault-report"
+        cat "$RUNNER_TEMP/syncfault-report/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "SyncFault exit code: $code"
+        exit "$code"
+
+    - name: Upload SyncFault report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: syncfault-report
+        path: |
+          ${{ runner.temp }}/syncfault-report
+          ${{ runner.temp }}/syncfault.jsonl
+        if-no-files-found: ignore
