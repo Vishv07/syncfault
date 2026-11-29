@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,8 @@ type SuiteOptions struct {
 	Out          io.Writer
 	// TargetFactory optionally builds a fresh adapter per run instead of looking up AdapterName.
 	TargetFactory func() adapter.Target
+	// JSON writes one RunJSON object per line to Out instead of text lines.
+	JSON bool
 }
 
 // SuiteSummary aggregates verdicts across all runs in a suite.
@@ -154,8 +157,12 @@ func RunSuite(ctx context.Context, opts SuiteOptions) (*SuiteSummary, error) {
 					summary.Worst = res.Verdict
 				}
 				if opts.Out != nil {
-					fmt.Fprintf(opts.Out, "[%s] %s (seed=%d fault=%s duration=%s)\n",
-						res.Verdict, res.RunID, res.Seed, res.FaultType, res.Duration.Round(1e6))
+					if opts.JSON {
+						_ = json.NewEncoder(opts.Out).Encode(res.JSON())
+					} else {
+						fmt.Fprintf(opts.Out, "[%s] %s (seed=%d fault=%s duration=%s)\n",
+							res.Verdict, res.RunID, res.Seed, res.FaultType, res.Duration.Round(1e6))
+					}
 				}
 				mu.Unlock()
 			}

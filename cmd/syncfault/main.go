@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -67,6 +68,7 @@ func runCLI(args []string) int {
 		keep := fs.Bool("keep", false, "keep sandbox directory after run")
 		dbPath := fs.String("db", "runs.db", "path to SQLite runs database")
 		syncCmd := fs.String("sync-cmd", "", "shell command run once per sync cycle (with --adapter cmd)")
+		jsonOut := fs.Bool("json", false, "print one JSON object per run instead of text")
 		if err := fs.Parse(args[1:]); err != nil {
 			return ExitHarnessError
 		}
@@ -111,8 +113,12 @@ func runCLI(args []string) int {
 				return ExitHarnessError
 			}
 			_ = runner.PersistResult(store, res, string(rawBytes))
-			fmt.Printf("[%s] run=%s seed=%d fault=%s duration=%s (%s)\n",
-				res.Verdict, res.RunID, res.Seed, res.FaultType, res.Duration.Round(1e6), res.Reason)
+			if *jsonOut {
+				_ = json.NewEncoder(os.Stdout).Encode(res.JSON())
+			} else {
+				fmt.Printf("[%s] run=%s seed=%d fault=%s duration=%s (%s)\n",
+					res.Verdict, res.RunID, res.Seed, res.FaultType, res.Duration.Round(1e6), res.Reason)
+			}
 			if sev := res.Verdict.Severity(); sev > worst {
 				worst = sev
 			}
@@ -155,6 +161,8 @@ func runCLI(args []string) int {
 		dbPath := fs.String("db", "runs.db", "path to runs database")
 		jobs := fs.Int("jobs", 2, "worker concurrency")
 		syncCmd := fs.String("sync-cmd", "", "shell command run once per sync cycle (with --adapter cmd)")
+		scenariosDir := fs.String("scenarios", "scenarios", "directory containing scenario YAML files")
+		jsonOut := fs.Bool("json", false, "print one JSON object per run plus a final summary object")
 		if err := fs.Parse(args[1:]); err != nil {
 			return ExitHarnessError
 		}
@@ -175,13 +183,19 @@ func runCLI(args []string) int {
 			Jobs:        *jobs,
 			Out:         os.Stdout,
 
+			ScenariosDir:  *scenariosDir,
+			JSON:          *jsonOut,
 			TargetFactory: factory,
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "suite error: %v\n", err)
 			return ExitHarnessError
 		}
-		fmt.Printf("\nSuite %q complete: %d runs, worst verdict=%s\n", *suiteName, sum.TotalRuns, sum.Worst)
+		if *jsonOut {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"summary": sum.JSON()})
+		} else {
+			fmt.Printf("\nSuite %q complete: %d runs, worst verdict=%s\n", *suiteName, sum.TotalRuns, sum.Worst)
+		}
 		return sum.Worst.Severity()
 
 	case "ci":
@@ -191,6 +205,8 @@ func runCLI(args []string) int {
 		failOn := fs.String("fail-on", "data_loss,wrong_bytes", "comma-separated verdicts that fail CI")
 		dbPath := fs.String("db", "runs.db", "path to runs database")
 		syncCmd := fs.String("sync-cmd", "", "shell command run once per sync cycle (with --adapter cmd)")
+		scenariosDir := fs.String("scenarios", "scenarios", "directory containing scenario YAML files")
+		jsonOut := fs.Bool("json", false, "print one JSON object per run plus a final summary object")
 		if err := fs.Parse(args[1:]); err != nil {
 			return ExitHarnessError
 		}
@@ -210,13 +226,23 @@ func runCLI(args []string) int {
 			Store:       store,
 			Out:         os.Stdout,
 
+			ScenariosDir:  *scenariosDir,
+			JSON:          *jsonOut,
 			TargetFactory: factory,
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "ci suite error: %v\n", err)
 			return ExitHarnessError
 		}
-		if failed, code := sum.ShouldFailCI(*failOn); failed {
+		failed, code := sum.ShouldFailCI(*failOn)
+		if *jsonOut {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+				"summary": sum.JSON(),
+				"fail_on": *failOn,
+				"failed":  failed,
+			})
+		}
+		if failed {
 			return code
 		}
 		return ExitClean
