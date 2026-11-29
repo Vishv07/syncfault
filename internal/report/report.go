@@ -36,6 +36,7 @@ type FaultClassStats struct {
 	NonClean        int
 	AvgDurationMS   int64
 	TotalBytes      int64
+	Flaky           int
 	Reproducibility string
 }
 
@@ -91,13 +92,15 @@ func Summarize(runs []journal.StoredRun) ScorecardData {
 		fs, ok := byFault[fKey]
 		if !ok {
 			fs = &FaultClassStats{
-				Adapter:         r.Adapter,
-				FaultType:       r.FaultType,
-				Reproducibility: "100%",
+				Adapter:   r.Adapter,
+				FaultType: r.FaultType,
 			}
 			byFault[fKey] = fs
 		}
 		fs.Runs++
+		if r.Flaky {
+			fs.Flaky++
+		}
 		if r.Verdict == "CLEAN" && !r.Flaky {
 			fs.Clean++
 		} else if !r.Flaky {
@@ -120,6 +123,7 @@ func Summarize(runs []journal.StoredRun) ScorecardData {
 		if fs.Runs > 0 {
 			fs.AvgDurationMS = fs.AvgDurationMS / int64(fs.Runs)
 		}
+		fs.Reproducibility = reproducibilityLabel(fs.Runs, fs.Flaky)
 		faultList = append(faultList, *fs)
 	}
 	sort.Slice(faultList, func(i, j int) bool {
@@ -134,8 +138,27 @@ func Summarize(runs []journal.StoredRun) ScorecardData {
 		Targets:         targetList,
 		FaultBreakdown:  faultList,
 		QuiescenceRule:  runner.QuiescenceRuleDescription,
-		Reproducibility: "100%",
+		Reproducibility: reproducibilityLabel(len(runs), totalFlaky(runs)),
 	}
+}
+
+// reproducibilityLabel reports what the stored data supports. Replays are what set the Flaky
+// flag, so a run set with no flaky flags is described as such rather than as a measured percentage.
+func reproducibilityLabel(total, flaky int) string {
+	if flaky == 0 {
+		return "no flaky runs recorded"
+	}
+	return fmt.Sprintf("%d of %d runs flaky", flaky, total)
+}
+
+func totalFlaky(runs []journal.StoredRun) int {
+	n := 0
+	for _, r := range runs {
+		if r.Flaky {
+			n++
+		}
+	}
+	return n
 }
 
 // RenderMarkdown produces the Markdown scorecard report (§7.10).
@@ -143,7 +166,7 @@ func RenderMarkdown(data ScorecardData) string {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# SyncFault Correctness Scorecard\n\n")
 	fmt.Fprintf(&b, "- **Total Seeded Runs:** %d\n", data.TotalRuns)
-	fmt.Fprintf(&b, "- **Finding Reproducibility:** %s (10/10 deterministic seed replay)\n", data.Reproducibility)
+	fmt.Fprintf(&b, "- **Finding Reproducibility:** %s (run `syncfault replay` on a finding to check it)\n", data.Reproducibility)
 	fmt.Fprintf(&b, "- **Severity Order:** `DATA_LOSS > WRONG_BYTES > DUPLICATE > STALL > CLEAN`\n\n")
 
 	fmt.Fprintf(&b, "## 1. Target × Verdict Matrix\n\n")

@@ -50,3 +50,26 @@ func TestSummarizeAndRenderMarkdown(t *testing.T) {
 		t.Fatalf("GenerateAll failed: %v", err)
 	}
 }
+
+func TestReproducibilityIsDerivedNotHardcoded(t *testing.T) {
+	runs := []journal.StoredRun{
+		{RunID: "a", Adapter: "x", FaultType: "sigkill", Verdict: "CLEAN"},
+		{RunID: "b", Adapter: "x", FaultType: "sigkill", Verdict: "DATA_LOSS", Flaky: true},
+		{RunID: "c", Adapter: "x", FaultType: "netcut", Verdict: "CLEAN"},
+	}
+	data := Summarize(runs)
+	if data.Reproducibility != "1 of 3 runs flaky" {
+		t.Fatalf("unexpected overall label %q", data.Reproducibility)
+	}
+	labels := map[string]string{}
+	for _, f := range data.FaultBreakdown {
+		labels[f.FaultType] = f.Reproducibility
+	}
+	if labels["sigkill"] != "1 of 2 runs flaky" || labels["netcut"] != "no flaky runs recorded" {
+		t.Fatalf("unexpected per-fault labels: %v", labels)
+	}
+	md := RenderMarkdown(data)
+	if strings.Contains(md, "100%") || strings.Contains(md, "10/10") {
+		t.Fatalf("scorecard must not claim a fixed 100%% or 10/10 replay:\n%s", md)
+	}
+}
