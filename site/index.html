@@ -164,15 +164,21 @@
                 <span class="h-2.5 w-2.5 rounded-full bg-[#2E7D4F]"></span>
                 <span class="ml-2 font-mono text-xs text-white/50">syncfault (zsh)</span>
               </div>
-              <div class="flex gap-1.5" role="tablist">
+              <div class="flex flex-wrap gap-1.5" role="tablist">
                 <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium bg-white/10 text-white" data-tab="run">
-                  1. Fault Injection Run
+                  1. Fault Run
+                </button>
+                <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-white/60 hover:text-white" data-tab="sdk">
+                  2. Go SDK
+                </button>
+                <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-white/60 hover:text-white" data-tab="api">
+                  3. HTTP API
+                </button>
+                <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-white/60 hover:text-white" data-tab="cmd">
+                  4. --sync-cmd
                 </button>
                 <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-white/60 hover:text-white" data-tab="selfcheck">
-                  2. Self-Check Gate
-                </button>
-                <button class="hero-tab rounded px-2.5 py-1 font-mono text-xs font-medium text-white/60 hover:text-white" data-tab="replay">
-                  3. 10/10 Seed Replay
+                  5. Self-Check
                 </button>
               </div>
             </div>
@@ -313,7 +319,7 @@
               </div>
               <div class="rounded border border-vermilion-600/40 bg-vermilion-50 p-3 text-center">
                 <div class="font-semibold text-vermilion-700">[ Target Sync Process &amp; Remote ]</div>
-                <div class="mt-0.5 text-[11px] text-vermilion-600">bisync | alto | unison | mutagen | syncthing | refgood | refbad</div>
+                <div class="mt-0.5 text-[11px] text-vermilion-600">bisync | alto | unison | mutagen | syncthing | cmd | refgood | refbad</div>
               </div>
               <div class="rounded border border-cream-300 bg-cream-50 p-3 text-center">
                 <div class="font-semibold text-ink-900">sideB/</div>
@@ -407,6 +413,43 @@
               <div class="mt-1 font-serif text-base font-medium text-ink-900">State Cache Corruption</div>
               <p class="mt-1.5 text-xs leading-relaxed text-ink-700">
                 Truncates or corrupts local <code class="font-mono">.lst</code> / baseline state caches mid-run to verify the sync tool does not propagate false mass deletions.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-14 border-t border-cream-300 pt-12">
+          <div class="font-mono text-xs uppercase tracking-widest text-vermilion-600">Developer Integration</div>
+          <h3 class="mt-2 font-serif text-2xl font-normal text-ink-900 sm:text-3xl">
+            Embed in Go tests, drive over HTTP, or wrap any CLI binary.
+          </h3>
+          <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded-lg border border-cream-300 bg-cream-50 p-4">
+              <div class="font-mono text-xs font-semibold text-vermilion-600">pkg/syncfault</div>
+              <div class="mt-1 font-serif text-base font-medium text-ink-900">Public Go SDK</div>
+              <p class="mt-1.5 text-xs leading-relaxed text-ink-700">
+                Call <code class="font-mono">syncfault.AssertClean(t, spec)</code> in standard <code class="font-mono">go test</code> to fuzz any in-process sync function.
+              </p>
+            </div>
+            <div class="rounded-lg border border-cream-300 bg-cream-50 p-4">
+              <div class="font-mono text-xs font-semibold text-vermilion-600">--adapter cmd</div>
+              <div class="mt-1 font-serif text-base font-medium text-ink-900">Zero-Code Shell Hook</div>
+              <p class="mt-1.5 text-xs leading-relaxed text-ink-700">
+                Pass <code class="font-mono">--sync-cmd</code> with <code class="font-mono">{sideA}</code> and <code class="font-mono">{sideB}</code> to test <code class="font-mono">rsync</code> or any binary with zero Go code.
+              </p>
+            </div>
+            <div class="rounded-lg border border-cream-300 bg-cream-50 p-4">
+              <div class="font-mono text-xs font-semibold text-vermilion-600">syncfault serve</div>
+              <div class="mt-1 font-serif text-base font-medium text-ink-900">Local JSON HTTP API</div>
+              <p class="mt-1.5 text-xs leading-relaxed text-ink-700">
+                Loopback REST endpoints (<code class="font-mono">POST /v1/runs</code>, <code class="font-mono">POST /v1/verify</code>) for Python, Rust, TypeScript, and Swift suites.
+              </p>
+            </div>
+            <div class="rounded-lg border border-cream-300 bg-cream-50 p-4">
+              <div class="font-mono text-xs font-semibold text-vermilion-600">action.yml</div>
+              <div class="mt-1 font-serif text-base font-medium text-ink-900">GitHub Action &amp; JSON</div>
+              <p class="mt-1.5 text-xs leading-relaxed text-ink-700">
+                Drop SyncFault into CI with <code class="font-mono">--json</code> output and automatic Markdown scorecards in pull request summaries.
               </p>
             </div>
           </div>
@@ -550,10 +593,10 @@ runs:
 
           <div class="py-6">
             <h3 class="font-serif text-xl font-medium text-ink-900">
-              How much code does it take to test my own sync engine?
+              How do I test my own sync engine without writing a Go adapter?
             </h3>
             <p class="mt-2 text-sm leading-relaxed text-ink-700">
-              Around 150 lines of Go implementing the 8-method <code class="font-mono text-xs">adapter.Target</code> interface (<code class="font-mono text-xs">Setup</code>, <code class="font-mono text-xs">SyncCycle</code>, <code class="font-mono text-xs">PID</code>, <code class="font-mono text-xs">Teardown</code>, <code class="font-mono text-xs">ConflictPolicy</code>). Your adapter immediately works with all 10 workload recipes, 7 fault injectors, the replay engine, and HTML/Markdown scorecard generation.
+              Use <code class="font-mono text-xs">--adapter cmd --sync-cmd "my-sync {sideA} {sideB}"</code> from the CLI, call <code class="font-mono text-xs">syncfault.AssertClean</code> from the <code class="font-mono text-xs">pkg/syncfault</code> Go SDK, or start <code class="font-mono text-xs">syncfault serve</code> to drive runs over HTTP from Python, Rust, or TypeScript. All 10 workload recipes, 7 fault injectors, and HTML/Markdown scorecards work out of the box.
             </p>
           </div>
         </div>
@@ -606,18 +649,32 @@ runs:
 <span class="text-[#8C857B]">[oracle]</span>   evaluating 24 file paths against acceptable end-state model
 <span class="text-[#52B788] font-semibold">[CLEAN]</span>    run=bisync-rename_storm_sigkill-seed-412 seed=412 duration=184ms (replicas converged cleanly)`,
 
+      sdk: `<span class="text-[#8C857B]">// In your Go test file (*_test.go):</span>
+<span class="text-[#52B788]">syncfault.AssertClean</span>(t, syncfault.Spec{
+    Recipe:   <span class="text-[#E5C07B]">"case_collision"</span>,
+    Fault:    <span class="text-[#E5C07B]">"volatile_write"</span>,
+    OpIndex:  6,
+    Seeds:    syncfault.SeedRange(1, 10),
+    SyncFunc: func(ctx context.Context, d syncfault.Dirs) error {
+        return mySync.RunOnce(ctx, d.SideA, d.SideB)
+    },
+})`,
+
+      api: `<span class="text-[#8C857B]">$</span> <span class="font-semibold text-white">./syncfault serve --addr 127.0.0.1:8475 --scenarios scenarios</span>
+syncfault api listening on http://127.0.0.1:8475
+<span class="text-[#8C857B]">$</span> <span class="font-semibold text-white">curl -s -X POST http://127.0.0.1:8475/v1/runs -d '{"adapter":"refgood","scenario_name":"case_collision_sigkill","seed":2}'</span>
+{<span class="text-[#E5C07B]">"run_id"</span>:<span class="text-[#52B788]">"refgood-case_collision_sigkill-seed-2"</span>,<span class="text-[#E5C07B]">"verdict"</span>:<span class="text-[#52B788]">"CLEAN"</span>,<span class="text-[#E5C07B]">"exit_code"</span>:0,<span class="text-[#E5C07B]">"duration_ms"</span>:231}`,
+
+      cmd: `<span class="text-[#8C857B]">$</span> <span class="font-semibold text-white">./syncfault run --adapter cmd --sync-cmd "rsync -a --update {sideA}/ {sideB}/ && rsync -a --update {sideB}/ {sideA}/" --scenario scenarios/basic_crud_none.yaml --seed 1 --json</span>
+{<span class="text-[#E5C07B]">"run_id"</span>:<span class="text-[#52B788]">"cmd-basic_crud_none-seed-1"</span>,<span class="text-[#E5C07B]">"adapter"</span>:<span class="text-[#52B788]">"cmd"</span>,<span class="text-[#E5C07B]">"verdict"</span>:<span class="text-[#E57358]">"DUPLICATE"</span>,<span class="text-[#E5C07B]">"exit_code"</span>:20,<span class="text-[#E5C07B]">"reason"</span>:<span class="text-[#E5C07B]">"path dir_1/doc_001.txt was removed in the journal but still exists on sideA"</span>}`,
+
       selfcheck: `<span class="text-[#8C857B]">$</span> <span class="font-semibold text-white">./syncfault selfcheck</span>
 SyncFault Self-Validation Gate
 ==============================
-refgood runs:          20 (DATA_LOSS/WRONG_BYTES failures: 0)
+refgood runs:          30 (DATA_LOSS/WRONG_BYTES failures: 0)
 refbad DATA_LOSS:      10/10 reproduced (non-atomic rename sabotage caught)
 refbad WRONG_BYTES:    10/10 reproduced (torn write without fsync caught)
-<span class="text-[#52B788] font-semibold">GATE RESULT:           PASS</span>`,
-
-      replay: `<span class="text-[#8C857B]">$</span> <span class="font-semibold text-white">./syncfault replay --run-id 2026-11-03-refbad-412 --replays 10</span>
-<span class="text-[#8C857B]">[replay]</span>   loaded scenario=rename_storm_sigkill seed=412 from runs.db
-<span class="text-[#8C857B]">[replay]</span>   executing 10 deterministic replays with identical PCG stream...
-<span class="text-[#E57358] font-semibold">[REPLAY]</span>   run=2026-11-03-refbad-412 matched=10/10 original=DATA_LOSS flaky=false`
+<span class="text-[#52B788] font-semibold">GATE RESULT:           PASS</span>`
     };
 
     const term = document.getElementById('heroTerminal');

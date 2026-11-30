@@ -49,7 +49,54 @@ DATA_LOSS (40) > WRONG_BYTES (30) > DUPLICATE (20) > STALL (10) > CLEAN (0)
 
 - **10 Workload Recipes:** `basic_crud`, `rename_storm`, `move_tree`, `mass_delete`, `concurrent_edit`, `many_small_files`, `one_huge_file`, `case_collision` (case-only renames across APFS/NTFS/ext4), `unicode_norm` (NFC vs NFD UTF-8 path normalization), and `symlink_swap` (atomic release directory swaps).
 - **8 Fault Injectors:** `none`, `sigkill`, `netcut`, `netslow`, `enospc`, `volatile_write` (in-flight file mutation during active sync), `clock_skew` (NTP drift and 2s FAT32 `mtime` coarsening), and `state_corrupt` (local state-listing cache corruption).
-- **7 Target Adapters:** `bisync` (`rclone bisync`), `alto`, `unison`, `mutagen`, `syncthing`, `refgood` (reference pass target), and `refbad` (sabotaged reference fail target).
+- **8 Target Adapters:** `bisync` (`rclone bisync`), `alto`, `unison`, `mutagen`, `syncthing`, `cmd` (any shell command via `--sync-cmd`), `refgood` (reference pass target), and `refbad` (sabotaged reference fail target).
+
+---
+
+## Use SyncFault as an SDK, CLI, HTTP API, or GitHub Action
+
+### 1. Public Go SDK (`pkg/syncfault`)
+
+```go
+syncfault.AssertClean(t, syncfault.Spec{
+    Recipe:   "case_collision",
+    Fault:    "volatile_write",
+    OpIndex:  6,
+    Seeds:    syncfault.SeedRange(1, 10),
+    SyncFunc: func(ctx context.Context, d syncfault.Dirs) error {
+        return mySync.RunOnce(ctx, d.SideA, d.SideB)
+    },
+})
+```
+
+### 2. Zero-Code Shell Command Adapter (`--adapter cmd`)
+
+```bash
+./syncfault run \
+  --adapter cmd \
+  --sync-cmd "rsync -a --update {sideA}/ {sideB}/ && rsync -a --update {sideB}/ {sideA}/" \
+  --scenario scenarios/basic_crud_none.yaml \
+  --seed 7 \
+  --json
+```
+
+### 3. Local JSON HTTP API (`syncfault serve`)
+
+```bash
+./syncfault serve --addr 127.0.0.1:8475 --scenarios scenarios
+curl -s -X POST http://127.0.0.1:8475/v1/runs \
+  -d '{"adapter":"refgood","scenario_name":"case_collision_sigkill","seed":2}'
+```
+
+### 4. GitHub Action (`action.yml`)
+
+```yaml
+- uses: Vishv07/syncfault@main
+  with:
+    adapter: cmd
+    sync-cmd: "./my-sync-bin --src {sideA} --dst {sideB}"
+    suite: smoke
+```
 
 ---
 
@@ -91,8 +138,22 @@ go build -o syncfault ./cmd/syncfault
 
 ---
 
+## Testing SyncFault
+
+```bash
+gofmt -l .
+go vet ./...
+go test -race -count=1 ./...
+go build -o syncfault ./cmd/syncfault
+./syncfault doctor
+./syncfault selfcheck
+```
+
+---
+
 ## Documentation
 
+- [Go SDK, Shell Adapter, HTTP API, and GitHub Action](docs/sdk-and-api.md)
 - [Methodology, Oracle Semantics & Quiescence Rule](docs/methodology.md)
 - [Write a Target Adapter in an Afternoon](docs/adapters.md)
 - [Author Scenarios in YAML Without Writing Go](docs/scenarios.md)
