@@ -264,3 +264,25 @@ func TestE2EServeAnswersHTTP(t *testing.T) {
 		t.Fatalf("unexpected run response %d: %v", resp.StatusCode, res)
 	}
 }
+
+func TestE2EShrinkMinimizesFailingScenario(t *testing.T) {
+	dir := t.TempDir()
+	scen := writeScenario(t, dir, "e2e_rename_sigkill", renameSigkillYAML)
+	out, code := runSF(t, "shrink", "--json", "--adapter", "refbad", "--scenario", scen, "--seed", "1", "--max-iterations", "30")
+	if code != 0 {
+		t.Fatalf("shrink exit %d, output: %s", code, out)
+	}
+	lines := decodeLines(t, out)
+	if len(lines) != 1 {
+		t.Fatalf("expected 1 JSON line, got %d", len(lines))
+	}
+	if lines[0]["verdict"] != "DATA_LOSS" || lines[0]["shrunk"] != true {
+		t.Fatalf("expected shrunk DATA_LOSS counterexample, got %v", lines[0])
+	}
+	orig := lines[0]["original_ops"].(float64)
+	min := lines[0]["minimal_ops"].(float64)
+	if min >= orig {
+		t.Fatalf("expected minimal_ops (%v) < original_ops (%v)", min, orig)
+	}
+}
+

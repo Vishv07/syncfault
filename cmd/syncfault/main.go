@@ -17,6 +17,7 @@ import (
 	"github.com/Vishv07/syncfault/internal/runner"
 	"github.com/Vishv07/syncfault/internal/scenario"
 	"github.com/Vishv07/syncfault/internal/server"
+	"github.com/Vishv07/syncfault/internal/shrink"
 )
 
 const (
@@ -273,6 +274,86 @@ func runCLI(args []string) int {
 			summary.TotalRuns, *outDir, *outDir)
 		return ExitClean
 
+	case "shrink":
+		fs := flag.NewFlagSet("shrink", flag.ContinueOnError)
+		runID := fs.String("run-id", "", "recorded failing run ID to shrink")
+		dbPath := fs.String("db", "runs.db", "path to runs database")
+		adapterName := fs.String("adapter", "refbad", "target adapter name (when not using --run-id)")
+		scenarioPath := fs.String("scenario", "", "path to scenario YAML file (when not using --run-id)")
+		seedFlag := fs.Uint64("seed", 1, "seed to shrink (when not using --run-id)")
+		syncCmd := fs.String("sync-cmd", "", "shell command run once per sync cycle (with --adapter cmd)")
+		maxIter := fs.Int("max-iterations", 60, "maximum candidate evaluations")
+		jsonOut := fs.Bool("json", false, "print the shrunk result as JSON")
+		if err := fs.Parse(args[1:]); err != nil {
+			return ExitHarnessError
+		}
+		var (
+			sc            *scenario.Scenario
+			targetAdapter string
+			seed          uint64
+			targetVerdict runner.Verdict
+		)
+		if *runID != "" {
+			store, err := journal.OpenStore(*dbPath)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "open store error: %v\n", err)
+				return ExitHarnessError
+			}
+			stored, err := store.GetRun(*runID)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "lookup run error: %v\n", err)
+				return ExitHarnessError
+			}
+			sc, err = scenario.Parse(stored.ScenarioYAML)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "parse stored scenario error: %v\n", err)
+				return ExitHarnessError
+			}
+			targetAdapter = stored.Adapter
+			seed = stored.Seed
+			targetVerdict = runner.Verdict(stored.Verdict)
+		} else {
+			if *scenarioPath == "" {
+				fmt.Fprintln(os.Stderr, "error: either --run-id or --scenario is required")
+				return ExitHarnessError
+			}
+			rawBytes, err := os.ReadFile(*scenarioPath)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error reading scenario: %v\n", err)
+				return ExitHarnessError
+			}
+			sc, err = scenario.Parse(string(rawBytes))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error loading scenario: %v\n", err)
+				return ExitHarnessError
+			}
+			targetAdapter = *adapterName
+			seed = *seedFlag
+		}
+		factory, ferr := targetFactory(targetAdapter, *syncCmd)
+		if ferr != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", ferr)
+			return ExitHarnessError
+		}
+		res, err := shrink.Shrink(context.Background(), shrink.Config{
+			AdapterName:   targetAdapter,
+			TargetFactory: factory,
+			Scenario:      sc,
+			Seed:          seed,
+			TargetVerdict: targetVerdict,
+			MaxIterations: *maxIter,
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "shrink error: %v\n", err)
+			return ExitHarnessError
+		}
+		if *jsonOut {
+			_ = json.NewEncoder(os.Stdout).Encode(res)
+		} else {
+			fmt.Print(res.FormatReport())
+		}
+		return ExitClean
+
 	case "serve":
 		fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 		addr := fs.String("addr", "127.0.0.1:8475", "listen address (loopback only)")
@@ -336,6 +417,7 @@ Commands:
   doctor      Verify host environment and sweep orphaned sandboxes
   run         Execute a single scenario against a target adapter
   replay      Re-execute a recorded run deterministically from seed
+  shrink      Minimize a failing workload into a small counterexample
   suite       Run a named scenario suite (smoke, nightly, full)
   report      Generate Markdown and HTML scorecard reports from runs.db
   ci          Run a suite and exit with the worst verdict severity code
