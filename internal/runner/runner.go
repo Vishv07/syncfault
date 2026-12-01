@@ -43,6 +43,9 @@ type RunConfig struct {
 	// Target optionally overrides the registry lookup by AdapterName with a ready adapter instance
 	// (used by the Go SDK and the cmd adapter).
 	Target adapter.Target
+	// PlannedOps optionally overrides scenario.ExpandWorkload with an explicit operation sequence
+	// (used by the counterexample shrinker).
+	PlannedOps []scenario.PlannedOp
 }
 
 // RunResult captures the outcome of a single run.
@@ -136,9 +139,14 @@ func ExecuteSingle(ctx context.Context, cfg RunConfig) (*RunResult, error) {
 		return nil, fmt.Errorf("initial baseline sync: %w", err)
 	}
 
-	ops, err := scenario.ExpandWorkload(cfg.Scenario.Workload, cfg.Seed)
-	if err != nil {
-		return nil, err
+	var ops []scenario.PlannedOp
+	if len(cfg.PlannedOps) > 0 {
+		ops = cfg.PlannedOps
+	} else {
+		ops, err = scenario.ExpandWorkload(cfg.Scenario.Workload, cfg.Seed)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	drv := &workload.Driver{
