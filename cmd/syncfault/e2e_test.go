@@ -285,4 +285,3 @@ func TestE2EShrinkMinimizesFailingScenario(t *testing.T) {
 		t.Fatalf("expected minimal_ops (%v) < original_ops (%v)", min, orig)
 	}
 }
-

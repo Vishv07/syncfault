@@ -125,6 +125,7 @@ func ExecuteSingle(ctx context.Context, cfg RunConfig) (*RunResult, error) {
 	if err := inj.Arm(runCtx, fault.Trigger{
 		OpIndex:  cfg.Scenario.Fault.At.OpIndex,
 		JitterMS: jitterMS,
+		InFlight: cfg.Scenario.Fault.At.InFlight,
 		Journal:  j,
 		Targetfn: target.PID,
 	}, sb); err != nil {

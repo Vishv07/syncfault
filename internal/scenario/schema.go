@@ -33,6 +33,7 @@ type JitterSpec struct {
 type FaultTrigger struct {
 	OpIndex  int
 	JitterMS JitterSpec
+	InFlight bool
 }
 
 // FaultSpec defines the fault injected during a scenario run.
@@ -282,6 +283,8 @@ func applyLevel3(sc *Scenario, section, subsection, key, val string) error {
 					return err
 				}
 				sc.Fault.At.OpIndex = n
+			case "in_flight":
+				sc.Fault.At.InFlight = val == "true"
 			case "jitter_ms":
 				m, err := parseInlineMap(val)
 				if err != nil {
