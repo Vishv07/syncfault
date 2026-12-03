@@ -48,7 +48,9 @@ DATA_LOSS (40) > WRONG_BYTES (30) > DUPLICATE (20) > STALL (10) > CLEAN (0)
 ## Built-In Workload Recipes & Fault Injectors
 
 - **10 Workload Recipes:** `basic_crud`, `rename_storm`, `move_tree`, `mass_delete`, `concurrent_edit`, `many_small_files`, `one_huge_file`, `case_collision` (case-only renames across APFS/NTFS/ext4), `unicode_norm` (NFC vs NFD UTF-8 path normalization), and `symlink_swap` (atomic release directory swaps).
-- **8 Fault Injectors:** `none`, `sigkill`, `netcut`, `netslow`, `enospc`, `volatile_write` (in-flight file mutation during active sync), `clock_skew` (NTP drift and 2s FAT32 `mtime` coarsening), and `state_corrupt` (local state-listing cache corruption).
+- **8 Fault Injectors:** `none`, `sigkill` (including `in_flight: true` live mid-transfer subprocess kills), `netcut`, `netslow`, `enospc`, `volatile_write` (in-flight file mutation during active sync), `clock_skew` (NTP drift and 2s FAT32 `mtime` coarsening), and `state_corrupt` (local state-listing cache corruption).
+- **HTTP/WebDAV + S3-Subset Fault Proxy (`internal/proxy`):** Confined loopback object server supporting `PUT`/`GET`/`HEAD`/`DELETE`/`MKCOL`/`PROPFIND`, `If-Match` ETag preconditions (`412`), `429`/`500` injection, and mid-body TCP resets on `PUT`.
+- **Counterexample Shrinker (`syncfault shrink`):** Delta-debugging (`ddmin`) reducer that trims failing workloads down to the smallest operation sequence that still reproduces the verdict.
 - **8 Target Adapters:** `bisync` (`rclone bisync`), `alto`, `unison`, `mutagen`, `syncthing`, `cmd` (any shell command via `--sync-cmd`), `refgood` (reference pass target), and `refbad` (sabotaged reference fail target).
 
 ---
@@ -118,7 +120,10 @@ go build -o syncfault ./cmd/syncfault
 # 5. Replay a recorded run deterministically 10 times
 ./syncfault replay --run-id refgood-case_collision_sigkill-seed-412 --replays 10
 
-# 6. Run a full scenario suite and generate the Markdown + HTML scorecard
+# 6. Shrink a failing workload into a minimal counterexample
+./syncfault shrink --adapter refbad --scenario scenarios/rename_storm_sigkill.yaml --seed 1
+
+# 7. Run a full scenario suite and generate the Markdown + HTML scorecard
 ./syncfault suite --adapter bisync --suite smoke --db runs.db
 ./syncfault report --db runs.db --out report/
 ```

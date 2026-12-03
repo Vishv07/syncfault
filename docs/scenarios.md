@@ -18,6 +18,7 @@ fault:
   type: sigkill               # none | sigkill | netcut | netslow | enospc | volatile_write | clock_skew | state_corrupt
   at:
     op_index: 12              # operation anchor in the journal
+    in_flight: false          # set true to poll for a live subprocess PID and kill mid-transfer
     jitter_ms: { min: 0, max: 40, seeded: true }
   params: {}
 expect:
