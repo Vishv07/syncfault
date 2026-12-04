@@ -59,10 +59,10 @@ func Validate(command string) error {
 		}
 		token := rest[i : i+j+1]
 		switch token {
-		case "{sideA}", "{sideB}", "{remote}", "{work}":
+		case "{sideA}", "{sideB}", "{remote}", "{remoteURL}", "{work}":
 		default:
 			if isPlaceholderLike(token) {
-				return fmt.Errorf("unknown placeholder %s (use {sideA} {sideB} {remote} {work})", token)
+				return fmt.Errorf("unknown placeholder %s (use {sideA} {sideB} {remote} {remoteURL} {work})", token)
 			}
 		}
 		rest = rest[i+j+1:]
@@ -121,6 +121,7 @@ func (a *Adapter) expand() string {
 		"{sideA}", shellQuote(a.sb.SideA),
 		"{sideB}", shellQuote(a.sb.SideB),
 		"{remote}", shellQuote(a.sb.Remote),
+		"{remoteURL}", shellQuote(a.sb.RemoteURL),
 		"{work}", shellQuote(a.sb.Work),
 	).Replace(a.Command)
 }
@@ -150,6 +151,7 @@ func (a *Adapter) SyncCycle(ctx context.Context) error {
 		"SYNCFAULT_SIDE_A="+a.sb.SideA,
 		"SYNCFAULT_SIDE_B="+a.sb.SideB,
 		"SYNCFAULT_REMOTE="+a.sb.Remote,
+		"SYNCFAULT_REMOTE_URL="+a.sb.RemoteURL,
 		"SYNCFAULT_WORK="+a.sb.Work,
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
