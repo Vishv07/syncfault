@@ -16,6 +16,7 @@ type Sandbox struct {
 	SideA      string
 	SideB      string
 	Remote     string
+	RemoteURL  string
 	Logs       string
 	Work       string
 	Keep       bool
@@ -23,6 +24,17 @@ type Sandbox struct {
 
 	mu       sync.Mutex
 	tornDown bool
+	cleanups []func()
+}
+
+// RegisterCleanup registers a callback invoked during sandbox Teardown.
+func (s *Sandbox) RegisterCleanup(fn func()) {
+	if fn == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanups = append(s.cleanups, fn)
 }
 
 // New creates and initializes a confined sandbox directory tree for runID.
@@ -126,6 +138,9 @@ func (s *Sandbox) Teardown() error {
 		return nil
 	}
 	s.tornDown = true
+	for i := len(s.cleanups) - 1; i >= 0; i-- {
+		s.cleanups[i]()
+	}
 	if s.Keep {
 		return nil
 	}

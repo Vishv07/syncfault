@@ -1,0 +1,20 @@
+name: webdav_put_reset
+description: Basic file sync against the loopback WebDAV/S3 proxy with mid-body TCP reset on PUT.
+workload:
+  recipe: basic_crud
+  params:
+    depth: 2
+    files: 6
+    file_size: { min: 512B, max: 4KiB }
+  sides: [A]
+fault:
+  type: http_fault
+  at:
+    op_index: 5
+    jitter_ms: { min: 0, max: 15, seeded: true }
+  params: { method: PUT, after: 1, count: 1, truncate_bytes: 32 }
+expect:
+  conflict_policy: default
+runs:
+  seeds: [1..10]
+  timeout_s: 60
