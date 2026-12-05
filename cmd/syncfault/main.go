@@ -274,6 +274,41 @@ func runCLI(args []string) int {
 			summary.TotalRuns, *outDir, *outDir)
 		return ExitClean
 
+	case "inspect":
+		fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
+		runID := fs.String("run-id", "", "recorded run ID to inspect")
+		dbPath := fs.String("db", "runs.db", "path to runs database")
+		format := fs.String("format", "text", "output format (text|issue|json)")
+		if err := fs.Parse(args[1:]); err != nil {
+			return ExitHarnessError
+		}
+		if *runID == "" {
+			fmt.Fprintln(os.Stderr, "error: --run-id is required")
+			return ExitHarnessError
+		}
+		store, err := journal.OpenStore(*dbPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "open store error: %v\n", err)
+			return ExitHarnessError
+		}
+		stored, err := store.GetRun(*runID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "lookup run error: %v\n", err)
+			return ExitHarnessError
+		}
+		switch *format {
+		case "text":
+			fmt.Print(report.RenderInspectText(*stored))
+		case "issue":
+			fmt.Print(report.RenderGitHubIssue(*stored))
+		case "json":
+			_ = json.NewEncoder(os.Stdout).Encode(stored)
+		default:
+			fmt.Fprintf(os.Stderr, "error: unknown --format %q (use text, issue, or json)\n", *format)
+			return ExitHarnessError
+		}
+		return ExitClean
+
 	case "shrink":
 		fs := flag.NewFlagSet("shrink", flag.ContinueOnError)
 		runID := fs.String("run-id", "", "recorded failing run ID to shrink")
@@ -417,6 +452,7 @@ Commands:
   doctor      Verify host environment and sweep orphaned sandboxes
   run         Execute a single scenario against a target adapter
   replay      Re-execute a recorded run deterministically from seed
+  inspect     Inspect a recorded run or export a GitHub issue bundle
   shrink      Minimize a failing workload into a small counterexample
   suite       Run a named scenario suite (smoke, nightly, full)
   report      Generate Markdown and HTML scorecard reports from runs.db

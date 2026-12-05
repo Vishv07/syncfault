@@ -285,3 +285,21 @@ func TestE2EShrinkMinimizesFailingScenario(t *testing.T) {
 		t.Fatalf("expected minimal_ops (%v) < original_ops (%v)", min, orig)
 	}
 }
+
+func TestE2EInspectOutputsIssueBundle(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "runs.db")
+	scen := writeScenario(t, dir, "e2e_rename_sigkill", renameSigkillYAML)
+	_, code := runSF(t, "run", "--adapter", "refbad", "--scenario", scen, "--seed", "1", "--db", db)
+	if code != ExitDataLoss {
+		t.Fatalf("expected DATA_LOSS exit %d, got %d", ExitDataLoss, code)
+	}
+
+	out, code := runSF(t, "inspect", "--run-id", "refbad-e2e_rename_sigkill-seed-1", "--db", db, "--format", "issue")
+	if code != 0 {
+		t.Fatalf("inspect exit %d: %s", code, out)
+	}
+	if !strings.Contains(out, "### SyncFault Finding: `DATA_LOSS`") || !strings.Contains(out, "syncfault shrink --run-id") {
+		t.Fatalf("unexpected inspect issue output:\n%s", out)
+	}
+}
