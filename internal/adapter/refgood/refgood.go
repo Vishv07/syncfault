@@ -199,10 +199,132 @@ func (a *Adapter) SyncCycle(ctx context.Context) error {
 		}
 	}
 
+	if a.sb.SideC != "" {
+		if err := a.reconcileSideC(baseline, newBaseline); err != nil {
+			return err
+		}
+	}
+
 	if err := a.saveBaseline(newBaseline); err != nil {
 		return err
 	}
 	return a.logf("sync cycle completed cleanly (%d files tracked)", len(newBaseline))
+}
+
+// reconcileSideC merges any changes from a 3rd replica (SideC) into A, B, and remote,
+// preserving concurrent modifications from SideC as .sync-conflict-C copies, and then
+// mirrors the converged tree back to SideC whenever SideC is participating in the run.
+func (a *Adapter) reconcileSideC(oldBaseline, newBaseline map[string]string) error {
+	treeC, err := scanReplica(a.sb.SideC)
+	if err != nil {
+		return err
+	}
+	if len(treeC) == 0 {
+		return nil
+	}
+
+	cBaseline := a.loadSideCBaseline()
+	treeA, err := scanReplica(a.sb.SideA)
+	if err != nil {
+		return err
+	}
+
+	paths := make([]string, 0, len(treeC))
+	for p := range treeC {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+
+	for _, rel := range paths {
+		entryC := treeC[rel]
+		entryA, inA := treeA[rel]
+		baseH, inBase := oldBaseline[rel]
+		cBaseH, inCBase := cBaseline[rel]
+
+		if !inA {
+			if inBase && inCBase && entryC.hash == baseH && cBaseH == baseH {
+				// Deleted on A/B after C had already synced that version: remove from C
+				if err := a.removePath("C", rel); err != nil {
+					return err
+				}
+				continue
+			}
+			// New file created on C (or edited on C while deleted on A/B): propagate to A, B, remote
+			for _, side := range []string{"A", "B", "remote"} {
+				if err := a.atomicWrite(side, rel, entryC.data); err != nil {
+					return err
+				}
+			}
+			newBaseline[rel] = entryC.hash
+			treeA[rel] = entryC
+		} else if entryC.hash != entryA.hash {
+			if inCBase && entryA.hash == cBaseH {
+				// Only C modified since C's last sync: propagate C -> A, B, remote
+				for _, side := range []string{"A", "B", "remote"} {
+					if err := a.atomicWrite(side, rel, entryC.data); err != nil {
+						return err
+					}
+				}
+				newBaseline[rel] = entryC.hash
+				treeA[rel] = entryC
+			} else if inCBase && entryC.hash == cBaseH {
+				// Only A/B modified since C's last sync: update C
+				if err := a.atomicWrite("C", rel, entryA.data); err != nil {
+					return err
+				}
+			} else {
+				// Concurrent edit between A/B and offline C: keep A at canonical path and save C as conflict copy
+				conflictRel := conflictCopyPathForSide(rel, "C")
+				if err := a.atomicWrite("C", rel, entryA.data); err != nil {
+					return err
+				}
+				for _, side := range []string{"A", "B", "C", "remote"} {
+					if err := a.atomicWrite(side, conflictRel, entryC.data); err != nil {
+						return err
+					}
+				}
+				newBaseline[conflictRel] = entryC.hash
+				treeA[conflictRel] = entryC
+			}
+		}
+	}
+
+	// Mirror remaining files from converged treeA to SideC and persist C's synced baseline
+	newCBaseline := make(map[string]string, len(treeA))
+	for rel, entryA := range treeA {
+		if _, inC := treeC[rel]; !inC {
+			if err := a.atomicWrite("C", rel, entryA.data); err != nil {
+				return err
+			}
+		}
+		newCBaseline[rel] = entryA.hash
+	}
+	return a.saveSideCBaseline(newCBaseline)
+}
+
+func (a *Adapter) loadSideCBaseline() map[string]string {
+	data, err := os.ReadFile(filepath.Join(a.sb.Work, "refgood_baseline_c.json"))
+	if err != nil {
+		return make(map[string]string)
+	}
+	out := make(map[string]string)
+	if err := json.Unmarshal(data, &out); err != nil {
+		return make(map[string]string)
+	}
+	return out
+}
+
+func (a *Adapter) saveSideCBaseline(m map[string]string) error {
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(a.sb.Work, "refgood_baseline_c.json")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func (a *Adapter) CollectLogs(dst string) error {
@@ -368,9 +490,13 @@ func (a *Adapter) logf(format string, args ...any) error {
 }
 
 func conflictCopyPath(rel string) string {
+	return conflictCopyPathForSide(rel, "B")
+}
+
+func conflictCopyPathForSide(rel, side string) string {
 	ext := filepath.Ext(rel)
 	base := strings.TrimSuffix(rel, ext)
-	return base + ".sync-conflict-B" + ext
+	return base + ".sync-conflict-" + side + ext
 }
 
 func ensureExactCaseFilename(dir, wantBase string) {

@@ -15,6 +15,7 @@ type Sandbox struct {
 	Root       string
 	SideA      string
 	SideB      string
+	SideC      string
 	Remote     string
 	RemoteURL  string
 	Logs       string
@@ -65,13 +66,14 @@ func New(runID string, keep bool) (*Sandbox, error) {
 		Root:   realRoot,
 		SideA:  filepath.Join(realRoot, "sideA"),
 		SideB:  filepath.Join(realRoot, "sideB"),
+		SideC:  filepath.Join(realRoot, "sideC"),
 		Remote: filepath.Join(realRoot, "remote"),
 		Logs:   filepath.Join(realRoot, "logs"),
 		Work:   filepath.Join(realRoot, "work"),
 		Keep:   keep,
 	}
 
-	for _, dir := range []string{sb.SideA, sb.SideB, sb.Remote, sb.Logs, sb.Work} {
+	for _, dir := range []string{sb.SideA, sb.SideB, sb.SideC, sb.Remote, sb.Logs, sb.Work} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			_ = os.RemoveAll(realRoot)
 			return nil, fmt.Errorf("initialize sandbox subdir %s: %w", dir, err)
@@ -94,6 +96,8 @@ func (s *Sandbox) ConfineSide(side, relPath string) (string, error) {
 		sideRoot = s.SideA
 	case "B":
 		sideRoot = s.SideB
+	case "C":
+		sideRoot = s.SideC
 	case "remote":
 		sideRoot = s.Remote
 	default:

@@ -41,10 +41,11 @@ func (v Verdict) Severity() int {
 	}
 }
 
-// StateSnapshot holds the observed path -> sha256 map for replicas A, B, and remote.
+// StateSnapshot holds the observed path -> sha256 map for replicas A, B, optional C, and remote.
 type StateSnapshot struct {
 	SideA  map[string]string
 	SideB  map[string]string
+	SideC  map[string]string
 	Remote map[string]string
 }
 
@@ -65,11 +66,18 @@ func WalkSandbox(sb *sandbox.Sandbox) (StateSnapshot, error) {
 	if err != nil {
 		return StateSnapshot{}, err
 	}
+	var c map[string]string
+	if sb.SideC != "" {
+		c, err = walkDir(sb.SideC)
+		if err != nil {
+			return StateSnapshot{}, err
+		}
+	}
 	r, err := walkDir(sb.Remote)
 	if err != nil {
 		return StateSnapshot{}, err
 	}
-	return StateSnapshot{SideA: a, SideB: b, Remote: r}, nil
+	return StateSnapshot{SideA: a, SideB: b, SideC: c, Remote: r}, nil
 }
 
 // Evaluate is a pure function classifying (model, snapshot, converged) into a Result (§7.6).
@@ -95,6 +103,12 @@ func Evaluate(model oracle.Model, snap StateSnapshot, converged bool) Result {
 		{"sideA", snap.SideA},
 		{"sideB", snap.SideB},
 		{"remote", snap.Remote},
+	}
+	if len(snap.SideC) > 0 {
+		replicas = append(replicas, struct {
+			name string
+			tree map[string]string
+		}{"sideC", snap.SideC})
 	}
 
 	// 1. Check WRONG_BYTES across all replicas
@@ -267,6 +281,13 @@ func Evaluate(model oracle.Model, snap StateSnapshot, converged bool) Result {
 		return Result{
 			Verdict: VerdictStall,
 			Reason:  "sideA and sideB did not converge to identical file trees",
+			Flags:   flags,
+		}
+	}
+	if len(snap.SideC) > 0 && !mapsEqual(snap.SideA, snap.SideC) {
+		return Result{
+			Verdict: VerdictStall,
+			Reason:  "sideA and sideC did not converge to identical file trees",
 			Flags:   flags,
 		}
 	}

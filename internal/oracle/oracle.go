@@ -66,10 +66,11 @@ func Compute(entries []journal.Entry, policy scenario.ConflictPolicy) Model {
 		m.AllKnownHashes[h] = true
 	}
 
-	// Track per-side latest hash on each path to detect concurrent edits
+	// Track per-side latest hash on each path to detect concurrent edits across A, B, and C
 	sideLatest := map[string]map[string]string{
 		"A": make(map[string]string),
 		"B": make(map[string]string),
+		"C": make(map[string]string),
 	}
 	syncedHash := make(map[string]string)
 
@@ -111,17 +112,25 @@ func Compute(entries []journal.Entry, policy scenario.ConflictPolicy) Model {
 			}
 			sideLatest[side][p] = e.ContentHashAfter
 
-			otherSide := "B"
-			if side == "B" {
-				otherSide = "A"
-			}
-			otherH := sideLatest[otherSide][p]
 			baseH := syncedHash[p]
-			if otherH != "" && otherH != baseH && e.ContentHashAfter != otherH {
+			var diverged []string
+			for otherSide, mSide := range sideLatest {
+				if otherSide == side {
+					continue
+				}
+				if oh := mSide[p]; oh != "" && oh != baseH && e.ContentHashAfter != oh {
+					diverged = append(diverged, oh)
+				}
+			}
+			if len(diverged) > 0 {
 				exp.ConcurrentEdits = true
-				exp.AcceptableHash[otherH] = true
 				exp.AcceptableHash[e.ContentHashAfter] = true
-				exp.RequiredHashes = uniqueStrings([]string{e.ContentHashAfter, otherH})
+				req := []string{e.ContentHashAfter}
+				for _, oh := range diverged {
+					exp.AcceptableHash[oh] = true
+					req = append(req, oh)
+				}
+				exp.RequiredHashes = uniqueStrings(append(exp.RequiredHashes, req...))
 			} else if !exp.ConcurrentEdits {
 				exp.RequiredHashes = []string{e.ContentHashAfter}
 			}
