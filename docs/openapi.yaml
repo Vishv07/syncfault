@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: SyncFault Local Control API
+  version: 1.0.0
+  description: Loopback-only JSON HTTP API exposed by `syncfault serve` for driving deterministic file-sync fault tests and Oracle verification from any language.
+servers:
+  - url: http://127.0.0.1:8475
+paths:
+  /v1/health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Server is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /v1/catalog:
+    get:
+      summary: List registered recipes, faults, adapters, and scenarios
+      responses:
+        '200':
+          description: Catalog response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recipes:
+                    type: array
+                    items: { type: string }
+                  faults:
+                    type: array
+                    items: { type: string }
+                  adapters:
+                    type: array
+                    items: { type: string }
+                  scenarios:
+                    type: array
+                    items: { type: string }
+                  verdicts:
+                    type: array
+                    items: { type: string }
+                  cmd_enabled:
+                    type: boolean
+  /v1/runs:
+    post:
+      summary: Execute a single deterministic fault-injection run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                adapter:
+                  type: string
+                  default: refgood
+                scenario_name:
+                  type: string
+                scenario_yaml:
+                  type: string
+                seed:
+                  type: integer
+                sync_cmd:
+                  type: string
+      responses:
+        '200':
+          description: Run verdict and metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunResult'
+        '400':
+          description: Invalid request
+        '403':
+          description: cmd adapter disabled (restart with --allow-cmd)
+        '429':
+          description: Max concurrent runs reached
+  /v1/verify:
+    post:
+      summary: Pure Oracle and Verifier evaluation over caller-supplied journal and replica trees
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                policy:
+                  type: string
+                  enum: [default, lww, conflict_copy]
+                converged:
+                  type: boolean
+                  default: true
+                entries:
+                  type: array
+                  items: { type: object }
+                side_a:
+                  type: object
+                  additionalProperties: { type: string }
+                side_b:
+                  type: object
+                  additionalProperties: { type: string }
+                remote:
+                  type: object
+                  additionalProperties: { type: string }
+      responses:
+        '200':
+          description: Classified verdict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verdict:
+                    type: string
+                  exit_code:
+                    type: integer
+                  reason:
+                    type: string
+                  flags:
+                    type: array
+                    items: { type: string }
+components:
+  schemas:
+    RunResult:
+      type: object
+      properties:
+        run_id: { type: string }
+        adapter: { type: string }
+        target_version: { type: string }
+        scenario: { type: string }
+        recipe: { type: string }
+        fault: { type: string }
+        seed: { type: integer }
+        verdict: { type: string }
+        exit_code: { type: integer }
+        reason: { type: string }
+        flags:
+          type: array
+          items: { type: string }
+        duration_ms: { type: integer }
