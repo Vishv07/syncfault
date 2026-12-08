@@ -130,7 +130,7 @@ func Compute(entries []journal.Entry, policy scenario.ConflictPolicy) Model {
 					exp.AcceptableHash[oh] = true
 					req = append(req, oh)
 				}
-				exp.RequiredHashes = uniqueStrings(append(exp.RequiredHashes, req...))
+				exp.RequiredHashes = uniqueStrings(req)
 			} else if !exp.ConcurrentEdits {
 				exp.RequiredHashes = []string{e.ContentHashAfter}
 			}
