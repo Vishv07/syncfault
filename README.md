@@ -47,10 +47,10 @@ DATA_LOSS (40) > WRONG_BYTES (30) > DUPLICATE (20) > STALL (10) > CLEAN (0)
 
 ## Built-In Workload Recipes & Fault Injectors
 
-- **10 Workload Recipes:** `basic_crud`, `rename_storm`, `move_tree`, `mass_delete`, `concurrent_edit`, `many_small_files`, `one_huge_file`, `case_collision` (case-only renames across APFS/NTFS/ext4), `unicode_norm` (NFC vs NFD UTF-8 path normalization), and `symlink_swap` (atomic release directory swaps).
-- **8 Fault Injectors:** `none`, `sigkill` (including `in_flight: true` live mid-transfer subprocess kills), `netcut`, `netslow`, `enospc`, `volatile_write` (in-flight file mutation during active sync), `clock_skew` (NTP drift and 2s FAT32 `mtime` coarsening), and `state_corrupt` (local state-listing cache corruption).
-- **HTTP/WebDAV + S3-Subset Fault Proxy (`internal/proxy`):** Confined loopback object server supporting `PUT`/`GET`/`HEAD`/`DELETE`/`MKCOL`/`PROPFIND`, `If-Match` ETag preconditions (`412`), `429`/`500` injection, and mid-body TCP resets on `PUT`.
-- **Counterexample Shrinker (`syncfault shrink`):** Delta-debugging (`ddmin`) reducer that trims failing workloads down to the smallest operation sequence that still reproduces the verdict.
+- **11 Workload Recipes:** `basic_crud`, `rename_storm`, `move_tree`, `mass_delete`, `concurrent_edit`, `many_small_files`, `one_huge_file`, `case_collision` (case-only renames across APFS/NTFS/ext4), `unicode_norm` (NFC vs NFD UTF-8 path normalization), `symlink_swap` (atomic release directory swaps), and `partition_rejoin` (3-replica offline node C rejoin).
+- **9 Fault Injectors:** `none`, `sigkill` (including `in_flight: true` live mid-transfer subprocess kills), `netcut`, `netslow`, `enospc`, `volatile_write` (in-flight file mutation during active sync), `clock_skew` (NTP drift and 2s FAT32 `mtime` coarsening), `state_corrupt` (local state-listing cache corruption), and `http_fault` (WebDAV/S3 HTTP 429/500/412 and mid-body TCP resets via `{remoteURL}`).
+- **Failure Inspector & Counterexample Shrinker:** `syncfault inspect --run-id <id> --format issue` exports a copy-pasteable GitHub issue bundle, and `syncfault shrink` minimizes failing workloads via delta debugging (`ddmin`).
+- **Multi-Language Clients & OpenAPI 3.1:** Zero-dependency Python (`clients/python/syncfault.py`) and TypeScript (`clients/ts/syncfault.ts`) wrappers plus `docs/openapi.yaml` for `syncfault serve`.
 - **8 Target Adapters:** `bisync` (`rclone bisync`), `alto`, `unison`, `mutagen`, `syncthing`, `cmd` (any shell command via `--sync-cmd`), `refgood` (reference pass target), and `refbad` (sabotaged reference fail target).
 
 ---
